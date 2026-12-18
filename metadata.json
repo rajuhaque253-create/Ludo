@@ -1,0 +1,6 @@
+{
+  "name": "Ludo Royale",
+  "description": "A vibrant Ludo board game with local pass-and-play, smart AI opponents, and online multiplayer with private room codes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

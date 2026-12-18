@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Player profile and career Ludo Royale statistics scoped to the authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name (1-30 chars)."
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Total completed matches played."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total Ludo matches won."
+        },
+        "totalScore": {
+          "type": "integer",
+          "description": "Cumulative royal points earned across matches."
+        },
+        "captures": {
+          "type": "integer",
+          "description": "Total opponent tokens captured."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "gamesPlayed",
+        "wins",
+        "totalScore",
+        "captures",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OnlineRoom": {
+      "title": "OnlineRoom",
+      "description": "Private online multiplayer Ludo match room identified by a 6-character alphanumeric room code.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "description": "6-character uppercase alphanumeric private room code."
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room creator."
+        },
+        "maxPlayers": {
+          "type": "integer",
+          "enum": [2, 3, 4],
+          "description": "Number of active seats in the match."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["WAITING", "PLAYING", "FINISHED"],
+          "description": "Lifecycle status of the online room."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "UIDs of human players currently joined in the room (1-4)."
+        },
+        "seatUids": {
+          "type": "array",
+          "description": "Length-4 list mapping seats (Red, Green, Yellow, Blue) to UIDs or empty string."
+        },
+        "seatTypes": {
+          "type": "array",
+          "description": "Length-4 list of seat controller types: HUMAN, AI, or EMPTY."
+        },
+        "seatNames": {
+          "type": "array",
+          "description": "Length-4 list of player display names per seat."
+        },
+        "seatScores": {
+          "type": "array",
+          "description": "Length-4 list of live match scores per seat."
+        },
+        "tokens": {
+          "type": "array",
+          "description": "Length-16 list of token relative progress (-1 yard, 0..55 track, 56 home)."
+        },
+        "currentTurnSeat": {
+          "type": "integer",
+          "description": "Active seat index (0..3)."
+        },
+        "turnPhase": {
+          "type": "string",
+          "enum": ["ROLL", "MOVE", "GAME_OVER"],
+          "description": "Current phase within the active turn."
+        },
+        "diceValue": {
+          "type": "integer",
+          "description": "Latest rolled dice face (0 before first roll, 1..6 during play)."
+        },
+        "consecutiveSixes": {
+          "type": "integer",
+          "description": "Number of consecutive sixes rolled in the current turn (0..3)."
+        },
+        "winnerSeat": {
+          "type": "integer",
+          "description": "Winning seat index (0..3) or -1 while unfinished."
+        },
+        "winnerName": {
+          "type": "string",
+          "description": "Display name of the match winner."
+        },
+        "turnCounter": {
+          "type": "integer",
+          "description": "Monotonically increasing counter for turn/roll events."
+        },
+        "lastActionText": {
+          "type": "string",
+          "description": "Short feed banner describing the latest roll, capture, or finish."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when room was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest state sync (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "roomCode",
+        "hostUid",
+        "maxPlayers",
+        "status",
+        "memberUids",
+        "seatUids",
+        "seatTypes",
+        "seatNames",
+        "seatScores",
+        "tokens",
+        "currentTurnSeat",
+        "turnPhase",
+        "diceValue",
+        "consecutiveSixes",
+        "winnerSeat",
+        "winnerName",
+        "turnCounter",
+        "lastActionText",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated player profile and career statistics."
+    },
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/OnlineRoom" },
+      "description": "Private online multiplayer Ludo rooms keyed by 6-character code."
+    }
+  }
+}

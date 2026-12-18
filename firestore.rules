@@ -1,0 +1,201 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 30 &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 &&
+             data.wins is int && data.wins >= 0 &&
+             data.totalScore is int && data.totalScore >= 0 &&
+             data.captures is int && data.captures >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoom(data) {
+      return isValidRoomCode(data.roomCode) &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.maxPlayers is int && data.maxPlayers in [2, 3, 4] &&
+             data.status is string && data.status in ['WAITING', 'PLAYING', 'FINISHED'] &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 4 &&
+             data.memberUids[0] is string &&
+             data.seatUids is list && data.seatUids.size() == 4 &&
+             data.seatUids[0] is string &&
+             data.seatTypes is list && data.seatTypes.size() == 4 &&
+             data.seatTypes.hasOnly(['HUMAN', 'AI', 'EMPTY']) &&
+             data.seatNames is list && data.seatNames.size() == 4 &&
+             data.seatNames[0] is string &&
+             data.seatScores is list && data.seatScores.size() == 4 &&
+             data.seatScores[0] is int &&
+             data.tokens is list && data.tokens.size() == 16 &&
+             data.tokens[0] is int &&
+             data.currentTurnSeat is int && data.currentTurnSeat >= 0 && data.currentTurnSeat <= 3 &&
+             data.turnPhase is string && data.turnPhase in ['ROLL', 'MOVE', 'GAME_OVER'] &&
+             data.diceValue is int && data.diceValue >= 0 && data.diceValue <= 6 &&
+             data.consecutiveSixes is int && data.consecutiveSixes >= 0 && data.consecutiveSixes <= 3 &&
+             data.winnerSeat is int && data.winnerSeat >= -1 && data.winnerSeat <= 3 &&
+             data.winnerName is string && data.winnerName.size() <= 40 &&
+             data.turnCounter is int && data.turnCounter >= 0 &&
+             data.lastActionText is string && data.lastActionText.size() <= 120 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'gamesPlayed', 'wins',
+                         'totalScore', 'captures', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'gamesPlayed', 'wins',
+                         'totalScore', 'captures', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidUserProfile(incoming()) &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'gamesPlayed', 'wins', 'totalScore', 'captures', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /rooms/{roomCode} {
+      // Allow checking non-existent code or joining WAITING room by exact 6-char code,
+      // or reading active/finished rooms the user belongs to.
+      allow get: if isSignedIn() &&
+                    isValidRoomCode(roomCode) &&
+                    (resource == null || request.auth.uid in existing().memberUids || existing().status == 'WAITING');
+
+      // List queries must filter with array-contains on memberUids.
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       incoming().roomCode == roomCode &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().status == 'WAITING' &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'roomCode', 'hostUid', 'maxPlayers', 'status',
+                         'memberUids', 'seatUids', 'seatTypes', 'seatNames', 'seatScores',
+                         'tokens', 'currentTurnSeat', 'turnPhase', 'diceValue',
+                         'consecutiveSixes', 'winnerSeat', 'winnerName', 'turnCounter',
+                         'lastActionText', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'roomCode', 'hostUid', 'maxPlayers', 'status',
+                         'memberUids', 'seatUids', 'seatTypes', 'seatNames', 'seatScores',
+                         'tokens', 'currentTurnSeat', 'turnPhase', 'diceValue',
+                         'consecutiveSixes', 'winnerSeat', 'winnerName', 'turnCounter',
+                         'lastActionText', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidRoom(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       isValidRoom(incoming()) &&
+                       existing().status != 'FINISHED' &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().maxPlayers == existing().maxPlayers && (
+                         // Action 1: Join WAITING room
+                         (
+                           existing().status == 'WAITING' &&
+                           incoming().status == 'WAITING' &&
+                           !(request.auth.uid in existing().memberUids) &&
+                           existing().memberUids.size() < existing().maxPlayers &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'memberUids', 'seatUids', 'seatTypes', 'seatNames', 'lastActionText', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Leave WAITING room (non-host)
+                         (
+                           existing().status == 'WAITING' &&
+                           incoming().status == 'WAITING' &&
+                           request.auth.uid in existing().memberUids &&
+                           request.auth.uid != existing().hostUid &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'memberUids', 'seatUids', 'seatTypes', 'seatNames', 'lastActionText', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 3: Host starts match
+                         (
+                           existing().status == 'WAITING' &&
+                           incoming().status == 'PLAYING' &&
+                           request.auth.uid == existing().hostUid &&
+                           incoming().memberUids == existing().memberUids &&
+                           incoming().seatUids == existing().seatUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'seatTypes', 'seatNames', 'currentTurnSeat',
+                             'turnPhase', 'diceValue', 'consecutiveSixes', 'tokens',
+                             'seatScores', 'turnCounter', 'lastActionText', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 4: Member plays turn / rolls dice / finishes match
+                         (
+                           existing().status == 'PLAYING' &&
+                           incoming().status in ['PLAYING', 'FINISHED'] &&
+                           request.auth.uid in existing().memberUids &&
+                           incoming().memberUids == existing().memberUids &&
+                           incoming().seatUids == existing().seatUids &&
+                           incoming().seatTypes == existing().seatTypes &&
+                           incoming().seatNames == existing().seatNames &&
+                           incoming().turnCounter >= existing().turnCounter &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'currentTurnSeat', 'turnPhase', 'diceValue',
+                             'consecutiveSixes', 'tokens', 'seatScores', 'winnerSeat',
+                             'winnerName', 'turnCounter', 'lastActionText', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       existing().hostUid == request.auth.uid;
+    }
+  }
+}
